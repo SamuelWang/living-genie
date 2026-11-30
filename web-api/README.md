@@ -3,7 +3,7 @@
 Backend API for [Living Genie](../README.md), a personal diary app. FastAPI + SQLAlchemy +
 PostgreSQL, providing cookie-session authentication, diary entry CRUD, and image uploads for
 entry content. See [../docs/architecture.md](../docs/architecture.md) and
-[../docs/requirements/v0.1.0.md](../docs/requirements/v0.1.0.md) for the full design and
+[../docs/archive/requirements/v0.1.0.md](../docs/archive/requirements/v0.1.0.md) for the full design and
 acceptance criteria this service implements.
 
 ## Prerequisites

@@ -27,3 +27,21 @@ VITE_API_URL=http://localhost:8090 pnpm dev --port 5183
 
 Never register throwaway/test users or write ad-hoc verification data against port 8000/5173 (the
 normal dev ports) or the `living_genie` database directly.
+
+## Development workflow
+
+Full details live in [docs/README.md](docs/README.md). The rules:
+
+- `master` is the default branch and only receives `develop` at release time. Never commit to,
+  merge into, or open PRs against `master` unless the user explicitly asks.
+- Every new requirement (feature or fix) is planned before any code:
+  1. Write the PRD at `docs/prd/<slug>.md` and get user review.
+  2. If it needs architecture design/decisions, write `docs/design/<slug>.md` and get user
+     review (skip for small features/fixes).
+  3. Write the execution plan at `docs/execution/<slug>.md` and get user review.
+- Before implementing, cut `feature/<slug>` or `fix/<slug>` from an up-to-date `develop`; commit
+  the PRD/design/plan first on that branch. Update `docs/architecture.md` there if the design
+  changes it.
+- When implementation is complete, push and open a PR with base `develop`
+  (`gh pr create --base develop`). The user merges it.
+- `docs/archive/` holds the pre-workflow per-version docs (v0.1.0–v0.5.0); don't add to it.
