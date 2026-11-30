@@ -3,7 +3,8 @@
 This document describes Living Genie's technical architecture. It is stack-level rather than
 phase-specific: it describes the system as it currently stands, and is expected to keep growing
 (not be rewritten) as new capabilities are added. See [roadmap.md](roadmap.md) for the phase
-breakdown and the [requirements](requirements/) docs for phase-by-phase functional detail.
+breakdown and the per-requirement [PRDs](prd/) (and the [archived](archive/requirements/) v0.1.0–v0.5.0
+requirements) for functional detail.
 
 ## Overview
 

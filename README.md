@@ -59,8 +59,10 @@ For local (non-Docker) development, running tests, and full configuration refere
 - [docs/architecture.md](docs/architecture.md) — technical design.
 - [docs/ollama-model-evaluation.md](docs/ollama-model-evaluation.md) — how to test a candidate
   Ollama model on your hardware before configuring it.
-- [docs/requirements/](docs/requirements/) — functional requirements and acceptance criteria per
-  release.
+- [docs/README.md](docs/README.md) — guide to the docs folder and the development workflow
+  (branching model, PRD → design → execution plan per requirement).
+- [docs/prd/](docs/prd/) — product requirements per feature/fix
+  ([archived](docs/archive/) per-version requirements and plans for v0.1.0–v0.5.0).
 - [docs/roadmap.md](docs/roadmap.md) — what's planned next.
 - [docs/release-notes/](docs/release-notes/) — user-facing summaries per release.
 - [CHANGELOG.md](CHANGELOG.md) — notable changes by version.

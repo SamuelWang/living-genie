@@ -3,7 +3,7 @@
 Frontend for [Living Genie](../README.md), a personal diary app. React + TypeScript + Vite,
 providing registration/login, diary entry CRUD, and a rich-text editor with image uploads against
 the `web-api` backend. See [../docs/architecture.md](../docs/architecture.md) and
-[../docs/requirements/v0.1.0.md](../docs/requirements/v0.1.0.md) for the full design and
+[../docs/archive/requirements/v0.1.0.md](../docs/archive/requirements/v0.1.0.md) for the full design and
 acceptance criteria this app implements.
 
 ## Prerequisites
@@ -95,7 +95,7 @@ pnpm test:e2e
 
 Unlike the unit tests, e2e specs run against a **real** `web-api` instance and a real PostgreSQL
 database rather than mocked responses, to get genuine integration coverage of the flows in
-`docs/execution/v0.1.0.md`'s Section 9 (auth, diary CRUD, image upload). `pnpm test:e2e`:
+`docs/archive/execution/v0.1.0.md`'s Section 9 (auth, diary CRUD, image upload). `pnpm test:e2e`:
 
 1. Runs `web-api/scripts/init_e2e_db.py` (via Playwright's `globalSetup`) to create/migrate a
    dedicated `living_genie_e2e` database on the same Postgres instance used for local dev — your
