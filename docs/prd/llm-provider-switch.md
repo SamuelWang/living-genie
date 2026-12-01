@@ -39,7 +39,7 @@ v0.6.0
 
 1. **FR-1 Provider config.** Settings choose the chat provider and model (e.g. `CHAT_PROVIDER`,
    `CHAT_MODEL`). Supported: `ollama`, and at least the closed-source providers `anthropic`,
-   `openai`, `google`. Adding another vendor should only need a new dependency and config.
+   `openai`, `google_genai` (LangChain provider ids). Adding another vendor should only need a new dependency and config.
 2. **FR-2 Credentials.** API keys come from environment variables only and are never logged or
    returned by the API.
 3. **FR-3 Single active provider.** The backend starts with exactly one chat provider. A wrong or
@@ -72,12 +72,10 @@ v0.6.0
 - [ ] `docs/architecture.md`, `.env.example`, and READMEs are updated.
 - [ ] Unit and integration tests pass.
 
-## Open questions
+## Decisions (resolved open questions)
 
-1. Implementation: use LangChain (`init_chat_model` + provider packages) as the abstraction, or a
-   small in-house adapter per provider? (Proposed: LangChain, details in the design doc.)
-2. Keep a single "Today's date is …" line in the prompt so the model can fill `due_date` for
-   "tomorrow"? (Proposed: keep this one line; remove only the weekday table.)
-3. The Ollama-only settings `OLLAMA_CHAT_THINK` and `OLLAMA_CHAT_REPEAT_PENALTY`: drop them, or
-   keep them as Ollama-only options? (Proposed: drop, use provider defaults.)
-4. Keep separate tool/reply temperatures, or use one `CHAT_TEMPERATURE`? (Proposed: one.)
+1. Use LangChain (`init_chat_model` + provider packages) as the provider abstraction. See
+   [design](../design/llm-provider-switch.md).
+2. Keep one "Today's date is …" line in the prompt; remove only the weekday table.
+3. Drop `OLLAMA_CHAT_THINK` and `OLLAMA_CHAT_REPEAT_PENALTY`; use provider defaults.
+4. Merge the tool/reply temperatures into one `CHAT_TEMPERATURE`.
