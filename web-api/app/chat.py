@@ -1,6 +1,6 @@
 import json
 import uuid
-from datetime import date, timedelta
+from datetime import date
 from typing import Callable, Iterator
 
 from opentelemetry import trace
@@ -16,27 +16,6 @@ tracer = trace.get_tracer(__name__)
 
 _NO_CONTEXT_MARKER = "No relevant diary excerpts were found for this message."
 _NO_HISTORY_MARKER = "(no earlier messages in this conversation)"
-_WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-
-
-def _build_date_reference(today: date) -> str:
-    """Renders this week's and next week's weekday -> date mapping as a lookup table.
-
-    Small local models are unreliable at date *arithmetic* ("today is Friday, so next
-    Monday is..."), even when told today's date directly. Giving them a table to look up
-    instead of a calculation to perform is far more reliable for phrases like "next
-    Monday" / "下週一" / "this Friday" / "這週五".
-    """
-    this_monday = today - timedelta(days=today.weekday())
-    lines = []
-    for week_offset, label in [(0, "This week"), (7, "Next week")]:
-        monday = this_monday + timedelta(days=week_offset)
-        days = ", ".join(
-            f"{name} {(monday + timedelta(days=i)).isoformat()}"
-            for i, name in enumerate(_WEEKDAY_NAMES)
-        )
-        lines.append(f"{label}: {days}")
-    return "\n".join(lines)
 
 
 def build_system_prompt() -> str:
@@ -44,10 +23,7 @@ def build_system_prompt() -> str:
     return (
         "You are the Living Genie personal assistant. You help the user work with their own "
         "data — diary entries and todos — and understand how to use the Living Genie app.\n\n"
-        f"Today's date is {today.isoformat()} ({today.strftime('%A')}). When the user mentions a "
-        "relative date (e.g. \"tomorrow\", \"next Monday\", \"下週一\", \"明天\", \"這週五\"), "
-        "look up the matching date in this table rather than computing it yourself:\n"
-        f"{_build_date_reference(today)}\n\n"
+        f"Today's date is {today.isoformat()} ({today.strftime('%A')}).\n\n"
         "Rules:\n"
         "- Whether the user is asking for a todo action (create, update, complete, delete) is "
         "completely independent of the retrieved excerpts below — a todo action is a request to "
@@ -71,10 +47,6 @@ def build_system_prompt() -> str:
         "- If the user is asking a question (not requesting a todo action) and the retrieved "
         "excerpts don't contain information relevant to it, say so plainly instead of guessing or "
         "fabricating an answer.\n"
-        "- If multiple retrieved excerpts describe the same topic or event, prefer the one with "
-        "the latest date shown in its [date] prefix — especially when the user asks about the "
-        "most recent, latest, or last occurrence of something (e.g. \"最近\", \"最新\", \"上次\", "
-        "\"last\", \"most recent\", \"latest\").\n"
         "- Before calling update_todo, complete_todo, or delete_todo, ask the user to confirm "
         "exactly which todo and what change first; only call the tool with user_confirmed=true "
         "after the user has explicitly agreed in a prior message — never set it true on your own "

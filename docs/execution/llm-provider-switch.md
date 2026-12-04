@@ -9,13 +9,13 @@ Sections are in implementation order. Each ends with the backend test suite pass
 
 ## 1. Remove time ordering (FR-6)
 
-- [ ] `app/vector_store.py`: `search()` queries Qdrant with `limit=top_k` and returns the points
+- [x] `app/vector_store.py`: `search()` queries Qdrant with `limit=top_k` and returns the points
       as ranked; delete `_recency_bonus`, `_hybrid_score`.
-- [ ] `app/settings.py`: remove `retrieval_candidate_pool_size`, `retrieval_recency_weight`,
+- [x] `app/settings.py`: remove `retrieval_candidate_pool_size`, `retrieval_recency_weight`,
       `retrieval_recency_half_life_days`.
-- [ ] `app/chat.py`: remove `_build_date_reference`, `_WEEKDAY_NAMES`, and the "prefer the
+- [x] `app/chat.py`: remove `_build_date_reference`, `_WEEKDAY_NAMES`, and the "prefer the
       latest date" rule.
-- [ ] Delete `tests/unit/test_vector_store_ranking.py`; update the `fake_vector_store.search`
+- [x] Delete `tests/unit/test_vector_store_ranking.py`; update the `fake_vector_store.search`
       in `tests/conftest.py` if it depends on the removed settings.
 
 ## 2. Remove the confirmation mechanism (FR-5)

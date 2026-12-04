@@ -18,10 +18,10 @@ def test_build_system_prompt_includes_scope_guarding_rules():
     assert "same language" in prompt
 
 
-def test_build_system_prompt_includes_recency_preference_rule():
+def test_build_system_prompt_has_no_time_ordering_rules():
     prompt = build_system_prompt()
-    assert "latest date" in prompt
-    assert "most recent" in prompt
+    assert "latest date" not in prompt
+    assert "Next week" not in prompt
 
 
 def test_build_system_prompt_includes_persona_tone_instruction():
