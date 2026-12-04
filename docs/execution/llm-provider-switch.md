@@ -71,12 +71,12 @@ Sections are in implementation order. Each ends with the backend test suite pass
 
 ## 6. Config, containers, scripts
 
-- [ ] `web-api/.env.example`: `CHAT_PROVIDER`, `CHAT_MODEL`, `CHAT_TEMPERATURE`, commented
-      `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GOOGLE_API_KEY`; remove the old settings. Same for
-      the root `.env.example` if it lists them.
-- [ ] `docker-compose.yaml`: `ollama-init` always pulls `OLLAMA_EMBEDDING_MODEL`, and pulls
+- [x] `web-api/.env.example`: `CHAT_PROVIDER`, `CHAT_MODEL`, `CHAT_TEMPERATURE`, `CHAT_API_KEY`;
+      remove the old settings. (The root `.env.example` lists none of them.)
+- [x] `docker-compose.yaml`: `ollama-init` always pulls `OLLAMA_EMBEDDING_MODEL`, and pulls
       `CHAT_MODEL` only when `CHAT_PROVIDER=ollama`.
-- [ ] `scripts/eval_todo_tool_reliability.py`: remove the confirmation steps.
+- [x] `scripts/eval_todo_tool_reliability.py`: remove the confirmation steps (it had none; only its
+      wording about the Ollama model was updated).
 
 ## 7. Docs
 

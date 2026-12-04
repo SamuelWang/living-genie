@@ -39,7 +39,11 @@ services:
     image: ollama/ollama
     entrypoint: ["/bin/sh", "-c"]
     command:
-      - "ollama pull $$OLLAMA_EMBEDDING_MODEL && ollama pull $$OLLAMA_CHAT_MODEL"
+      # The chat model is only pulled when chat runs locally (CHAT_PROVIDER=ollama);
+      # embeddings always run on Ollama.
+      - >-
+        ollama pull $$OLLAMA_EMBEDDING_MODEL &&
+        if [ "$${CHAT_PROVIDER:-ollama}" = "ollama" ]; then ollama pull $$CHAT_MODEL; fi
     env_file:
       - ./web-api/.env
     environment:

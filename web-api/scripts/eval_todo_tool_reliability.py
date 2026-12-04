@@ -1,14 +1,15 @@
-"""Manual reliability eval for Genie's todo tool-calling against the live Ollama model.
+"""Manual reliability eval for Genie's todo tool-calling against the live chat model.
 
-The automated integration suite (tests/integration/test_chat_todo_tools.py) mocks the
-Ollama client, so it verifies prompt/routing logic deterministically but can't measure
+The automated integration suite (tests/integration/test_chat_todo_tools.py) fakes the
+chat model, so it verifies prompt/routing logic deterministically but can't measure
 the probabilistic failure mode where the live model skips calling a tool and just
 narrates a false success in free text (e.g. "好的，我已經為您新增了..." with nothing
 actually created). This script measures that failure rate directly, by checking actual
 API/DB state after each trial rather than trusting the assistant's reply text — so it can
 be re-run before/after a temperature or prompt change to see whether the change helped.
 
-Not wired into CI: needs a live Ollama server and a running scratch backend.
+Not wired into CI: needs the configured chat provider (CHAT_PROVIDER / CHAT_MODEL, e.g. a
+live Ollama server) and a running scratch backend.
 
 Usage (with the scratch stack up per CLAUDE.md's "Manual/ad-hoc verification" section):
     uv run python scripts/eval_todo_tool_reliability.py --trials 20
