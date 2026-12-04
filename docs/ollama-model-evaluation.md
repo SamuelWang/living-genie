@@ -1,8 +1,8 @@
 # Evaluating an Ollama model candidate
 
-A step-by-step procedure for testing whether a candidate `OLLAMA_CHAT_MODEL` (or
-`OLLAMA_EMBEDDING_MODEL`) actually performs well on the machine running this stack, before
-committing to it in config. This bypasses the app entirely and talks to the `ollama` service
+A step-by-step procedure for testing whether a candidate local chat model (`CHAT_MODEL` with
+`CHAT_PROVIDER=ollama`) or embedding model (`OLLAMA_EMBEDDING_MODEL`) actually performs well on
+the machine running this stack, before committing to it in config. This bypasses the app entirely and talks to the `ollama` service
 directly, so retrieval/prompt-building overhead doesn't confound the measurement.
 
 See [architecture.md](architecture.md#ai--rag-pipeline) for *why* the currently-configured models
@@ -104,7 +104,7 @@ Don't leave test models sitting in the `ollama_data` volume — they're multi-GB
 
 ## 8. If you do adopt a new model
 
-1. Update `OLLAMA_CHAT_MODEL` (or `OLLAMA_EMBEDDING_MODEL`) in **both** `web-api/.env` (local,
+1. Update `CHAT_MODEL` (with `CHAT_PROVIDER=ollama`) or `OLLAMA_EMBEDDING_MODEL` in **both** `web-api/.env` (local,
    already-running stack) and `web-api/.env.example` (repo template, so the pin is documented for
    everyone else).
 2. `docker compose restart web-api` — env vars are read at startup, so a restart is enough; no

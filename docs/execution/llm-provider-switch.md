@@ -47,13 +47,15 @@ Sections are in implementation order. Each ends with the backend test suite pass
       (default `gemma4:e2b-it-qat`), `chat_temperature` (default `0.3`); remove
       `ollama_chat_model`, `ollama_chat_temperature`, `ollama_tool_temperature`,
       `ollama_chat_repeat_penalty`, `ollama_chat_think`; add a `model_validator` that checks the
-      provider is supported and its key env var is set (`_REQUIRED_KEYS`).
+      provider is supported and `CHAT_API_KEY` is set when needed
+      (`CHAT_PROVIDERS_NEEDING_API_KEY`); add `chat_api_key: SecretStr`.
 - [x] New `app/llm.py`: `get_chat_model()` (`lru_cache`, `init_chat_model`, `base_url` only for
       Ollama).
 - [x] `app/chat.py`: rewrite `run_chat_with_tools` on LangChain messages —
       `bind_tools(TODO_TOOLS).invoke()` loop, `ToolMessage(tool_call_id=...)`, final
       `model.stream()` reading `chunk.text`.
-- [x] `app/main.py`: call `get_chat_model()` in the lifespan so bad config fails at startup.
+- [x] `app/main.py`: call `get_chat_model()` at startup (import time; there's no lifespan hook) so
+      bad config fails at boot.
 - [x] `tests/conftest.py`: add `FakeChatModel` (`bind_tools` / `invoke` / `stream`) and patch
       `get_chat_model`; keep the fake Ollama `embed()`; make sure tests don't need real keys.
 - [x] Update `test_chat_sse_stream.py`, `test_chat_retrieval_scoping.py`,
@@ -80,13 +82,13 @@ Sections are in implementation order. Each ends with the backend test suite pass
 
 ## 7. Docs
 
-- [ ] `docs/architecture.md`: AI / RAG pipeline (provider switch, cosine ranking), Tool-calling
+- [x] `docs/architecture.md`: AI / RAG pipeline (provider switch, cosine ranking), Tool-calling
       section (no confirmation), Data model (`conversations`), Observability (span/metric),
       Containerization (`ollama-init`, env vars), overview diagram label.
-- [ ] `docs/ollama-model-evaluation.md`: `OLLAMA_CHAT_MODEL` → `CHAT_MODEL` (+ `CHAT_PROVIDER=ollama`).
-- [ ] `web-api/README.md` / root `README.md`: provider setup and API key notes.
-- [ ] `docs/roadmap.md`: add v0.6.0 with this PRD.
-- [ ] Tick all checklists here; open the PR to `develop`.
+- [x] `docs/ollama-model-evaluation.md`: `OLLAMA_CHAT_MODEL` → `CHAT_MODEL` (+ `CHAT_PROVIDER=ollama`).
+- [x] `web-api/README.md` / root `README.md`: provider setup and API key notes.
+- [x] `docs/roadmap.md`: add v0.6.0 with this PRD.
+- [ ] Tick all checklists here; open the PR to `develop`. (PR only when the user asks.)
 
 ## Test plan
 

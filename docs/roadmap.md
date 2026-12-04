@@ -37,3 +37,10 @@
   API, worker, Postgres, Qdrant, and Ollama calls, including stage-level spans for the chat/RAG
   pipeline and the indexing worker's chunk/embed/upsert pipeline.
 - Provide Grafana dashboards correlating logs, metrics, and traces for debugging.
+
+## v0.6.0
+
+- Let the chat run on either the local Ollama model or a closed-source API (Anthropic, OpenAI,
+  Google), switched by config; only one provider is active and users can't see which. Simplify
+  the chat back to plain RAG Q&A with todo tools: remove the todo-action confirmation step and
+  the date/recency ordering. See [PRD](prd/llm-provider-switch.md).

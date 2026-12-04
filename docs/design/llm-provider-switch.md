@@ -21,6 +21,8 @@ def get_chat_model() -> BaseChatModel:
     kwargs = {"temperature": s.chat_temperature}
     if s.chat_provider == "ollama":
         kwargs["base_url"] = s.ollama_url
+    elif s.chat_api_key is not None:
+        kwargs["api_key"] = s.chat_api_key
     return init_chat_model(s.chat_model, model_provider=s.chat_provider, **kwargs)
 ```
 
@@ -29,15 +31,15 @@ def get_chat_model() -> BaseChatModel:
   `AIMessage.tool_calls`.
 - Supported providers, each a pip extra dependency:
 
-  | `CHAT_PROVIDER` | Package                  | Key env var (read by the SDK) |
-  | --------------- | ------------------------ | ----------------------------- |
-  | `ollama`        | `langchain-ollama`       | — (uses `OLLAMA_URL`)         |
-  | `anthropic`     | `langchain-anthropic`    | `ANTHROPIC_API_KEY`           |
-  | `openai`        | `langchain-openai`       | `OPENAI_API_KEY`              |
-  | `google_genai`  | `langchain-google-genai` | `GOOGLE_API_KEY`              |
+  | `CHAT_PROVIDER` | Package                  | Needs `CHAT_API_KEY` |
+  | --------------- | ------------------------ | -------------------- |
+  | `ollama`        | `langchain-ollama`       | no (uses `OLLAMA_URL`) |
+  | `anthropic`     | `langchain-anthropic`    | yes                  |
+  | `openai`        | `langchain-openai`       | yes                  |
+  | `google_genai`  | `langchain-google-genai` | yes                  |
 
   All four packages are installed in the image, so switching needs only env changes and a
-  restart. Adding a vendor = add its `langchain-*` package + one row in `_REQUIRED_KEYS` below.
+  restart. Adding a vendor = add its `langchain-*` package + one entry in `CHAT_PROVIDERS_NEEDING_API_KEY` below.
 - The provider value is the LangChain provider id, passed through as-is (no own mapping).
 
 ### 2. Settings & startup validation (`app/settings.py`, `app/main.py`)
@@ -49,6 +51,7 @@ New / changed settings:
 | `CHAT_PROVIDER`    | `ollama`            | one of the providers above             |
 | `CHAT_MODEL`       | `gemma4:e2b-it-qat` | model id for that provider             |
 | `CHAT_TEMPERATURE` | `0.3`               | replaces chat + tool temperatures      |
+| `CHAT_API_KEY`     | —                   | `SecretStr`; required except for `ollama` |
 
 Removed: `OLLAMA_CHAT_MODEL`, `OLLAMA_CHAT_TEMPERATURE`, `OLLAMA_TOOL_TEMPERATURE`,
 `OLLAMA_CHAT_REPEAT_PENALTY`, `OLLAMA_CHAT_THINK`, `RETRIEVAL_CANDIDATE_POOL_SIZE`,
@@ -58,11 +61,16 @@ Kept: `CHAT_TOOL_MAX_ITERATIONS` (a loop bound, not a behaviour control — it s
 tool loop).
 
 Validation: a pydantic `model_validator` on `Settings` checks that `chat_provider` is in
-`_REQUIRED_KEYS` and that the provider's key env var is set (non-empty). API keys are **not**
-fields on `Settings`; they're only read from the environment by the provider SDK, so they can't
-leak through a settings dump. The FastAPI lifespan calls `get_chat_model()` once at startup, so
-a bad config (unknown provider, missing package, missing key) fails at boot with a clear error,
-not on the first chat request. The worker doesn't chat, so it doesn't validate the chat provider.
+`CHAT_PROVIDERS_NEEDING_API_KEY` and, if that provider needs one, that `CHAT_API_KEY` is set
+(non-empty). The key is one generic setting rather than each SDK's own env var
+(`ANTHROPIC_API_KEY`, ...): pydantic-settings reads `web-api/.env` into `Settings` only, not into
+`os.environ`, so SDK-native env vars set there would never reach the SDK when running outside
+Compose. It's a `SecretStr` (masked in reprs and dumps), passed to the model as `api_key`, and
+`Settings` sets `hide_input_in_errors=True` so a validation error never echoes raw env values.
+`app/main.py` (which has no lifespan hook) calls `get_chat_model()` once at import, next to its
+existing `get_settings()` call, so a bad config (unknown provider, missing package, missing key)
+fails at boot with a clear error, not on the first chat request. The worker loads the same
+`Settings`, so it validates too (it shares `web-api/.env`).
 
 ### 3. Simplified chat flow (`app/chat.py`, `app/routers/conversations.py`)
 
@@ -140,8 +148,8 @@ Alembic migration: drop `conversations.pending_action` (downgrade re-adds it as 
 - `ollama-init` always pulls `OLLAMA_EMBEDDING_MODEL`; it pulls `CHAT_MODEL` only when
   `CHAT_PROVIDER=ollama`.
 - `web-api` still depends on `ollama` (embeddings).
-- `.env.example`: add `CHAT_PROVIDER`, `CHAT_MODEL`, `CHAT_TEMPERATURE`, and commented-out
-  `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GOOGLE_API_KEY`.
+- `.env.example`: add `CHAT_PROVIDER`, `CHAT_MODEL`, `CHAT_TEMPERATURE`, and an empty
+  `CHAT_API_KEY`.
 
 ### 11. Tests
 
@@ -171,7 +179,10 @@ Alembic migration: drop `conversations.pending_action` (downgrade re-adds it as 
 
 - **D1 LangChain `init_chat_model`** as the only provider abstraction — one code path for all
   vendors; switching is config-only.
-- **D2 Keys stay in SDK env vars, not in `Settings`** — less chance of logging them.
+- **D2 One `CHAT_API_KEY` as a `SecretStr` in `Settings`** — works with `web-api/.env` outside
+  Compose, is masked in logs/dumps and hidden from validation errors, and keeps switching vendors
+  to the same three or four variables. (Revised during implementation; the first draft used each
+  SDK's own env var, which `.env` can't reach outside Compose.)
 - **D3 Validate at startup** — "only one provider, fails fast" instead of failing on the first
   user message.
 - **D4 Embeddings stay on Ollama** — PRD non-goal; avoids re-indexing and vector-size changes.

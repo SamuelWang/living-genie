@@ -1,19 +1,22 @@
 # Living Genie
 
-Living Genie is a personal living assistant web application that integrates local LLM models
-(via Ollama) to help you work with your own personal data — a diary and todos, with more data
+Living Genie is a personal living assistant web application that integrates LLM models — local
+(via Ollama) by default, or a closed-source API by config — to help you work with your own personal data — a diary and todos, with more data
 sources planned. Register an account, log in, and keep a private, dated diary with rich markdown
 formatting and inline images, alongside a todo list. **Genie** is a chatbot that answers questions
 grounded in your own diary entries and todos, with citations back to the sources it drew from, and
-can create, update, complete, or delete todos for you through chat — powered entirely by local
-models, with no external API calls.
+can create, update, complete, or delete todos for you through chat. By default everything runs on
+local models with no external API calls; the chat model can instead be switched to a closed-source
+provider (Anthropic, OpenAI, or Google) in `web-api/.env` — see
+[web-api/README.md](web-api/README.md#chat-provider). Embeddings always stay local.
 
 ## Stack
 
 - **Frontend** ([web/](web/)) — React + TypeScript, Tiptap editor, Tailwind + shadcn/ui.
 - **Backend** ([web-api/](web-api/)) — FastAPI + SQLAlchemy, PostgreSQL, cookie-session auth.
 - **Database** — PostgreSQL, running as its own container.
-- **AI / retrieval** — Ollama for local LLM inference (embedding + chat models) and Qdrant as
+- **AI / retrieval** — Ollama for local LLM inference (embeddings, and chat by default), LangChain
+  to switch the chat model to a closed-source provider, and Qdrant as
   the vector store for diary and todo embeddings, with a background worker handling asynchronous
   chunking and indexing.
 - **Observability** — structured logs, Prometheus metrics, and OpenTelemetry traces from the
@@ -35,7 +38,8 @@ cp web/.env.example web/.env
 docker compose -f docker-compose.yaml -f docker-compose.dev.yaml up --build
 ```
 
-On first run, an `ollama-init` service automatically pulls the embedding and chat models, so the
+On first run, an `ollama-init` service automatically pulls the embedding model (and the chat model,
+when `CHAT_PROVIDER=ollama`), so the
 initial `docker compose up` will take longer while they download. An NVIDIA GPU is used
 automatically if available, but is not required — Ollama falls back to CPU inference.
 

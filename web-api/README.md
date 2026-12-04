@@ -73,6 +73,14 @@ the source of truth for local defaults:
 | `SESSION_EXPIRE_MINUTES`| `10080` (7 days)                | Session lifetime                                                                  |
 | `COOKIE_SECURE`         | `false`                         | Set `true` in production (HTTPS) so the session cookie requires TLS               |
 | `FRONTEND_ORIGIN`       | `http://localhost:5173`         | Allowed CORS origin for the frontend (credentials are allowed)                    |
+| `QDRANT_URL`            | *(required)*                    | Qdrant base URL                                                                   |
+| `OLLAMA_URL`            | *(required)*                    | Ollama base URL (embeddings, and chat when `CHAT_PROVIDER=ollama`)                |
+| `OLLAMA_EMBEDDING_MODEL`| `embeddinggemma:300m`           | Ollama embedding model                                                            |
+| `CHAT_PROVIDER`         | `ollama`                        | Chat provider: `ollama`, `anthropic`, `openai`, or `google_genai` — see [Chat provider](#chat-provider) |
+| `CHAT_MODEL`            | `gemma4:e2b-it-qat`             | Chat model id for that provider                                                   |
+| `CHAT_TEMPERATURE`      | `0.3`                           | Sampling temperature for chat                                                     |
+| `CHAT_API_KEY`          | *(empty)*                       | API key for the chat provider; required for every provider except `ollama`        |
+| `CHAT_TOOL_MAX_ITERATIONS` | `4`                          | Max tool-calling rounds per chat message                                          |
 | `SMTP_HOST`             | `localhost`                     | SMTP server host; Mailpit under `docker-compose.dev.yaml` by default              |
 | `SMTP_PORT`             | `1025`                          | SMTP server port (Mailpit's default)                                              |
 | `SMTP_USER`             | *(empty)*                       | SMTP auth username; login is skipped entirely when empty                          |
@@ -92,6 +100,27 @@ the source of truth for local defaults:
 | `PROMETHEUS_RETENTION`  | `15d`                           | Prometheus TSDB retention; read by the `prometheus` Compose service               |
 | `LOKI_RETENTION_PERIOD` | `168h`                          | Loki log retention; read by the `loki` Compose service                            |
 | `TEMPO_RETENTION`       | `336h`                          | Tempo trace retention; read by the `tempo` Compose service                        |
+
+### Chat provider
+
+Exactly one chat provider is active at a time, and users never see which one. To switch, change
+`CHAT_PROVIDER` / `CHAT_MODEL` (and `CHAT_API_KEY` for a closed-source provider) in `.env`, then
+restart `web-api`:
+
+```sh
+# local (default)
+CHAT_PROVIDER=ollama
+CHAT_MODEL=gemma4:e2b-it-qat
+
+# closed-source, e.g. Anthropic
+CHAT_PROVIDER=anthropic
+CHAT_MODEL=<model id>
+CHAT_API_KEY=<your key>
+```
+
+An unknown provider or a missing key stops `web-api` at startup with a clear error. With a
+closed-source provider, chat prompts (including retrieved diary/todo excerpts) are sent to that
+vendor; embeddings always stay on local Ollama.
 
 ## Database & migrations
 

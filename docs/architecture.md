@@ -22,15 +22,21 @@ requirements) for functional detail.
                                     v            v          +------------------+
                               +----------+  +----------+       |            |
                               |  Ollama  |  |  Qdrant  |<------+            |
-                              | (LLM +   |  | (vector  |   upsert/delete   embed
-                              | embed)   |  |  store)  |     vectors      chunks
-                              +----------+  +----------+
-                              Docker container  Docker container
+                              | (embed + |  | (vector  |   upsert/delete   embed
+                              | local    |  |  store)  |     vectors      chunks
+                              |  chat)   |  +----------+
+                              +----------+  Docker container
+                              Docker container
+                                    : or, by config, chat goes to a
+                                    : closed-source API (Anthropic /
+                                    : OpenAI / Google) instead
 ```
 
 All components run as separate Docker containers, orchestrated locally via Docker Compose. Both
 the backend (for synchronous chat queries) and the indexing worker (for background chunking/
-embedding) call Ollama and Qdrant directly — neither proxies through the other. Both also send
+embedding) call Ollama and Qdrant directly — neither proxies through the other. Chat generation
+runs on exactly one configurable provider: the local Ollama model, or a closed-source API (see
+[Chat provider](#chat-provider)). Both also send
 logs, metrics, and traces to a self-hosted Prometheus/Loki/Tempo/Grafana stack (not shown). See
 [Observability](#observability).
 
@@ -257,23 +263,25 @@ logs, metrics, and traces to a self-hosted Prometheus/Loki/Tempo/Grafana stack (
 
 ## AI / RAG pipeline
 
-- **Local inference**: an `ollama` service serves both embedding and chat generation; model tags
-  are configurable via `OLLAMA_EMBEDDING_MODEL` (default `embeddinggemma:300m`) and
-  `OLLAMA_CHAT_MODEL` (default `gemma4:e2b-it-qat`) environment variables. Both are non-China-origin,
-  open-weight models that run CPU-only if needed, though interactive-latency chat generation
-  benefits substantially from GPU acceleration — the `ollama` service requests an NVIDIA GPU via
-  Docker Compose's `deploy.resources.reservations.devices` (falls back to CPU automatically if
-  none is available on the host). `embeddinggemma:300m` (Google) is used for embeddings: small
-  (~300M params) and explicitly multilingual-trained (100+ languages, including Chinese), which
-  matters since diary content is expected to be mostly Traditional Chinese; it's pulled from
-  Ollama's official library. Its query/document prompts follow EmbeddingGemma's own convention
+- **Local inference**: an `ollama` service serves embeddings, and chat generation when
+  `CHAT_PROVIDER=ollama` (the default). The embedding model is configurable via
+  `OLLAMA_EMBEDDING_MODEL` (default `embeddinggemma:300m`); the local chat model via `CHAT_MODEL`
+  (default `gemma4:e2b-it-qat`). Both are non-China-origin, open-weight models that run CPU-only
+  if needed, though interactive-latency chat generation benefits substantially from GPU
+  acceleration — the `ollama` service requests an NVIDIA GPU via Docker Compose's
+  `deploy.resources.reservations.devices` (falls back to CPU automatically if none is available on
+  the host). `embeddinggemma:300m` (Google) is used for embeddings: small (~300M params) and
+  explicitly multilingual-trained (100+ languages, including Chinese), which matters since diary
+  content is expected to be mostly Traditional Chinese; it's pulled from Ollama's official
+  library. Its query/document prompts follow EmbeddingGemma's own convention
   (`task: search result | query: ...` / `title: none | text: ...`) prefixes — see `embed_texts()`
-  in `web-api/app/embeddings.py`. `gemma4:e2b-it-qat` (Google) is used for chat: `ollama show`
-  confirms native `tools` (required by the tool-calling design below) and `thinking`
-  capabilities, and a manual evaluation (per [Ollama model evaluation](ollama-model-evaluation.md))
-  found acceptable warm-call latency and fluent bilingual (English/Traditional Chinese) output on
-  this project's hardware. Models are pulled on first startup by the one-shot `ollama-init`
-  service (`ollama pull` against the `ollama` service, exiting once done).
+  in `web-api/app/embeddings.py`. `gemma4:e2b-it-qat` (Google) is the default local chat model:
+  `ollama show` confirms native `tools` (required by the tool-calling design below), and a manual
+  evaluation (per [Ollama model evaluation](ollama-model-evaluation.md)) found acceptable
+  warm-call latency and fluent bilingual (English/Traditional Chinese) output on this project's
+  hardware. Models are pulled on first startup by the one-shot `ollama-init` service (`ollama
+  pull` against the `ollama` service, exiting once done); it pulls the chat model only when
+  `CHAT_PROVIDER=ollama`.
 
 - **Chunking**: on diary entry or todo create/update (including toggling a todo's `completed`
   flag, since that changes its embedded text), `web-api` enqueues a row in `embedding_jobs` with
@@ -295,26 +303,54 @@ logs, metrics, and traces to a self-hosted Prometheus/Loki/Tempo/Grafana stack (
 - **Vector store**: a single Qdrant collection, `entry_chunks`. Vector size matches the embedding model's
   dimension (768 for `embeddinggemma:300m`), using Cosine distance. Payload-indexed on `user_id` so
   every search is filtered to the requesting account, mirroring the app-level scoping already used
-  for diary, todo, and session data. Search takes a candidate pool of
-  `RETRIEVAL_CANDIDATE_POOL_SIZE` nearest points and re-ranks them by blending cosine similarity
-  with a recency bonus (`RETRIEVAL_RECENCY_WEIGHT`, exponential decay with half-life
-  `RETRIEVAL_RECENCY_HALF_LIFE_DAYS`) before keeping the top `RETRIEVAL_TOP_K`. See
+  for diary, todo, and session data. Search returns the top `RETRIEVAL_TOP_K` points by plain
+  cosine similarity — no recency or date re-ranking. See
   [Source-generic indexing](#source-generic-indexing) for the payload shape.
 
 - **Chat/RAG request flow** (`POST /conversations/{id}/messages`): persist the user message →
-  if the conversation has a `pending_action` that this message confirms, execute it directly (see
-  [Tool-calling](#tool-calling-managing-todos-through-chat)); otherwise embed the message via
-  Ollama → similarity search in Qdrant filtered to `user_id` → build a prompt from the retrieved
-  chunk text plus the last `CHAT_CONTEXT_TURNS` turns → run the tool-calling loop against the
-  Ollama chat model → stream the final reply to the frontend via SSE (a `references` event
-  first, then tokens) → persist the assistant reply with its source references (see
-  [Data model](#data-model)).
+  embed the message via Ollama → similarity search in Qdrant filtered to `user_id` → build a
+  prompt from the retrieved chunk text plus the last `CHAT_CONTEXT_TURNS` turns → run the
+  tool-calling loop against the configured chat model (see
+  [Tool-calling](#tool-calling-managing-todos-through-chat)) → stream the final reply to the
+  frontend via SSE (a `references` event first, then tokens) → persist the assistant reply with
+  its source references (see [Data model](#data-model)).
 
-- **Scope guarding**: the chat system prompt constrains the model to answer only from retrieved
-  context (diary entries or todos) or a fixed set of app-help content (Living Genie's features,
-  supported languages, etc.), and to refuse anything else with a fixed rejection message. This is
-  handled at the prompt level rather than with a separate classifier model or pipeline stage,
-  keeping resource usage down and matching the project's minimal-services approach.
+- **System prompt** (`build_system_prompt()` in `web-api/app/chat.py`): kept deliberately simple
+  — the assistant's role, today's date (so the model can turn "tomorrow" into a `due_date`),
+  answer from the retrieved excerpts or say they don't contain the answer, stay within the user's
+  diary, todos, and the app, and reply in the user's language. There are no extra control rules
+  (no date table, no "prefer latest" rule, no confirm-before-acting rule); controls may be added
+  back later as separate requirements.
+
+### Chat provider
+
+Chat generation goes through one LangChain chat model, built once by `get_chat_model()`
+(`web-api/app/llm.py`) with `init_chat_model(CHAT_MODEL, model_provider=CHAT_PROVIDER, ...)`.
+Every provider is used through the same interface (`bind_tools()`, `invoke()`, `stream()`,
+`AIMessage.tool_calls`), so the chat code has a single path for all of them.
+
+| Setting            | Default             | Note                                                       |
+| ------------------ | ------------------- | ---------------------------------------------------------- |
+| `CHAT_PROVIDER`    | `ollama`            | LangChain provider id: `ollama`, `anthropic`, `openai`, `google_genai` |
+| `CHAT_MODEL`       | `gemma4:e2b-it-qat` | model id for that provider                                  |
+| `CHAT_TEMPERATURE` | `0.3`               | used for both tool-calling and the streamed reply           |
+| `CHAT_API_KEY`     | —                   | required for every provider except `ollama`                 |
+
+- **One provider at a time**: switching between the local model and a closed-source API, or
+  between vendors, is an env change plus a restart — no code change. All four `langchain-*`
+  provider packages are installed. Adding a vendor = add its package and an entry in
+  `CHAT_PROVIDERS_NEEDING_API_KEY` (`web-api/app/settings.py`).
+- **Fails at startup**: a `Settings` validator rejects an unknown provider or a missing
+  `CHAT_API_KEY`, and `app/main.py` builds the chat model at import, so a bad config stops
+  `web-api` at boot rather than on the first chat message. (The worker loads the same `Settings`,
+  so it validates too.)
+- **Key handling**: `CHAT_API_KEY` is a `SecretStr` (masked in reprs/dumps), passed to the model
+  as `api_key`, and `Settings` uses `hide_input_in_errors` so a validation error never echoes raw
+  env values.
+- **Hidden from users**: no API response, SSE event, or UI shows the provider or model. Backend
+  logs and traces may include the provider name (`chat.provider` span attribute).
+- **Privacy**: with a closed-source provider, the prompt — including retrieved diary/todo excerpts
+  and recent turns — is sent to that vendor. Embeddings always stay on local Ollama.
 
 ### Source-generic indexing
 
@@ -328,7 +364,7 @@ The indexing/retrieval pipeline (`embedding_jobs`, `vector_store.py`, the worker
   explicitly on delete (above), the worker treats a missing source row as a skip, and a leftover
   `completed` job row is inert.
 - **`entry_chunks` payload** per point: `user_id`, `source_type`, `source_id`, `chunk_index`,
-  `chunk_text`, and `date` (feeds recency re-ranking) — a diary entry's `entry_date`; a todo's
+  `chunk_text`, and `date` (shown to the model as a `[date]` prefix on each excerpt) — a diary entry's `entry_date`; a todo's
   `due_date` if set, else its `created_at` date. Search returns a mixed ranked list of diary and
   todo chunks.
 - **Worker** dispatches on `job.source_type`: diary jobs chunk `DiaryEntry.content`; todo jobs
@@ -344,13 +380,13 @@ The domain tables (`diary_entries`, `todos`) and their CRUD routers stay source-
 
 **Reads** ("what's due this week?", "have I bought milk?") go through the retrieval pipeline
 above, like diary Q&A — there's no lookup tool. **Tool-calling is reserved for mutations**: four
-tools (`web-api/app/todo_tools.py`) are passed to the Ollama chat call, each scoped server-side to
+tools (`web-api/app/todo_tools.py`) are bound to the chat model, each scoped server-side to
 `current_user.id` and never accepting a user id from the model:
 
 - `create_todo(title, description?, due_date?)`
-- `update_todo(title, due_date?, new_title?, new_description?, new_due_date?, user_confirmed)`
-- `complete_todo(title, due_date?, user_confirmed)`
-- `delete_todo(title, due_date?, user_confirmed)`
+- `update_todo(title, due_date?, new_title?, new_description?, new_due_date?)`
+- `complete_todo(title, due_date?)`
+- `delete_todo(title, due_date?)`
 
 Todos are identified **by title** rather than by id, since the model has no reliable way to track
 opaque ids across turns: a case-insensitive exact match wins; otherwise the closest fuzzy match
@@ -358,29 +394,20 @@ opaque ids across turns: a case-insensitive exact match wins; otherwise the clos
 `due_date` narrows candidates first. A not-found or ambiguous title returns an `ok: false` result
 whose message asks for more detail.
 
-**Confirmation**: `update_todo`, `complete_todo`, and `delete_todo` require `user_confirmed:
-bool`; `create_todo` doesn't. The backend never executes a confirming tool unless
-`user_confirmed=true` — otherwise the result is `needs_confirmation`, telling the model to ask
-first, and the proposed call (minus `user_confirmed`) is stored on `conversations.pending_action`.
-On the next message, if a pending action exists, a separate low-temperature structured-output call
-(`pending_action_is_confirmed()`) judges whether the message confirms it; if so, the action is
-executed directly with `user_confirmed=true` and its result message is the reply, bypassing the
-LLM. Any other turn clears `pending_action`. There is no dedicated confirm/cancel UI control.
+**No confirmation step**: a tool runs as soon as the model calls it, in the same turn. There is no
+`user_confirmed` argument, no stored pending action, and no separate confirmation check.
 
-**Multi-turn loop** (`run_chat_with_tools()` in `web-api/app/chat.py`): the model is called with
-`tools=[...]` at `OLLAMA_TOOL_TEMPERATURE`; each returned tool call is executed and an `assistant`
-(tool_calls) message plus a `tool` (result) message are appended before calling again, up to
-`CHAT_TOOL_MAX_ITERATIONS` (default 4). Once a response has no tool calls, a final `stream=True`
-call at `OLLAMA_CHAT_TEMPERATURE` streams the reply. If a confirmed action failed and nothing was
-mutated, the failure messages are returned verbatim instead, so the model can't narrate a success
-that didn't happen. A successful mutation adds a `message_references` row for the affected todo.
-`build_system_prompt()` covers todos as an in-scope topic alongside diary excerpts and app help,
-plus the confirm-before-acting instruction.
+**Multi-turn loop** (`run_chat_with_tools()` in `web-api/app/chat.py`): the model, with the tools
+bound, is invoked; each returned tool call is executed and the model's `AIMessage` plus a
+`ToolMessage` (the JSON result, linked by `tool_call_id`) are appended before invoking again, up
+to `CHAT_TOOL_MAX_ITERATIONS` (default 4). Once a response has no tool calls, a final `stream()`
+call streams the reply. Tool results — including failures — go back to the model, and the
+model's own reply is what's streamed; there's no hard-coded failure reply. A successful mutation
+adds a `message_references` row for the affected todo.
 
-**Known limitation**: the `user_confirmed` gate is mechanical, so no todo is mutated without
-confirmation; but the model can occasionally skip asking and falsely claim an action already
-succeeded. `OLLAMA_CHAT_TEMPERATURE=0.3` (`.env.example`) measurably reduces this (0/8 vs. 1/5
-trials at 1.0) without eliminating it.
+**Known limitation**: with no confirmation step, a single message can update, complete, or delete
+a todo, including by mistake; and a small local model can occasionally claim an action it didn't
+take. Both are accepted for now (see [PRD](prd/llm-provider-switch.md)).
 
 ## Data model
 
@@ -467,7 +494,6 @@ shaped this way):
 | `user_id`    | uuid, FK → `users.id`  | not null, indexed, cascade-deletes with the user       |
 | `created_at` | timestamptz            | system-set on creation                                |
 | `updated_at` | timestamptz            | bumped on each new message; drives conversation-list ordering |
-| `pending_action` | jsonb              | nullable; a gated tool call (`name`, `arguments`) awaiting the user's confirmation — see [Tool-calling](#tool-calling-managing-todos-through-chat) |
 
 `messages` table (assistant-message source references live in the separate `message_references`
 table below, not a column here):
@@ -522,15 +548,15 @@ web-api:8000/metrics, worker:9101/metrics <── prometheus (scrape, 15s)
   `TraceIdRatioBased(OTEL_TRACES_SAMPLER_RATIO)` sampler, and a `BatchSpanProcessor` exporting
   over OTLP gRPC to `OTEL_EXPORTER_OTLP_ENDPOINT`. Auto-instrumentation: `FastAPIInstrumentor`
   (`web-api`), `SQLAlchemyInstrumentor` and `HTTPXClientInstrumentor` (both; covers the Ollama
-  and Qdrant clients). Custom spans:
+  and Qdrant clients, and the closed-source chat SDKs, which use `httpx`). Custom spans:
 
   | Span                | Service   | Attributes                                                         |
   |---------------------|-----------|---------------------------------------------------------------------|
   | `chat.embed_query`  | `web-api` |                                                                      |
   | `chat.qdrant_search`| `web-api` |                                                                      |
   | `chat.build_prompt` | `web-api` |                                                                      |
-  | `chat.ollama_call`  | `web-api` | `chat.iteration` (1-based tool-loop iteration)                       |
-  | `chat.tool_call`    | `web-api` | `tool.name`, `tool.user_confirmed`, `tool.gated` (held for confirmation) |
+  | `chat.llm_call`     | `web-api` | `chat.iteration` (1-based tool-loop iteration), `chat.provider`      |
+  | `chat.tool_call`    | `web-api` | `tool.name`                                                          |
   | `job.process`       | `worker`  | root span per claimed job: `job.id`, `source_type`, `source_id`, `job.status` |
   | `job.chunk`         | `worker`  | `source_type`, `source_id`                                          |
   | `job.embed_chunks`  | `worker`  | `source_type`, `source_id`, `chunk_count`                           |
@@ -549,7 +575,7 @@ web-api:8000/metrics, worker:9101/metrics <── prometheus (scrape, 15s)
 
     | Metric                                     | Type      | Labels                     | Service   |
     |--------------------------------------------|-----------|----------------------------|-----------|
-    | `living_genie_tool_calls_total`            | counter   | `tool_name`, `user_confirmed` | `web-api` |
+    | `living_genie_tool_calls_total`            | counter   | `tool_name`                   | `web-api` |
     | `living_genie_rag_retrieval_seconds`       | histogram | —                          | `web-api` |
     | `living_genie_worker_jobs_total`           | counter   | `source_type`, `status`    | `worker`  |
     | `living_genie_worker_job_duration_seconds` | histogram | `source_type`              | `worker`  |
@@ -567,7 +593,7 @@ web-api:8000/metrics, worker:9101/metrics <── prometheus (scrape, 15s)
   span). Loki's `trace_id` derived field links back to Tempo. The file-provisioned "Living Genie
   overview" dashboard (folder "Living Genie", `grafana/dashboards/overview.json`) has three rows:
   - web-api: request rate by route, 5xx share, p50/p95 latency
-  - Chat / RAG: tool calls by `tool_name`/`user_confirmed`, RAG retrieval p50/p95
+  - Chat / RAG: tool calls by `tool_name`, RAG retrieval p50/p95
   - Worker: jobs by `source_type`/`status`, job duration p95 by `source_type`
 - **Settings** (`web-api/app/settings.py`/`.env.example`):
 
@@ -591,7 +617,7 @@ web-api:8000/metrics, worker:9101/metrics <── prometheus (scrape, 15s)
   volume so diary data persists across restarts), a second named volume for the backend's
   uploaded-images directory, `ollama` (named volume `ollama_data:/root/.ollama` for pulled
   models), a one-shot `ollama-init` service that runs `ollama pull` for the configured embedding
-  and chat models against the `ollama` service and exits once done, `qdrant` (named volume
+  model (and the chat model when `CHAT_PROVIDER=ollama`) against the `ollama` service and exits once done, `qdrant` (named volume
   `qdrant_data:/qdrant/storage`), and `worker` (metrics port `9101` exposed to the Compose network
   only; depends on `postgres`, `qdrant`, and `ollama` all being healthy). `web-api` and `worker`
   also depend on `alloy` being started.
