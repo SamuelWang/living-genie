@@ -115,3 +115,18 @@ On the scratch stack only (`living_genie_scratch`, ports 8090 / 5183 — see roo
    with a clear message.
 4. In the browser and the SSE/API responses, check there's no provider or model name.
 5. `psql`: `\d conversations` shows no `pending_action` column.
+
+### Walkthrough results (implementation session)
+
+Run in a cloud container whose network can't reach Ollama's or Qdrant's download hosts, so no
+live model was available:
+
+- Step 1–2 (live chat on Ollama / a closed-source provider): **not run** — no Ollama or Qdrant,
+  and no API key. Covered by integration tests with a fake chat model; still to be checked
+  manually on a machine with the full stack.
+- Step 3: **passed** — `CHAT_PROVIDER=foo` and `CHAT_PROVIDER=anthropic` without a key both stop
+  `app.main` at import with a clear message (no raw env values echoed);
+  `CHAT_PROVIDER=openai` + a dummy key starts. The scratch backend boots with
+  `CHAT_PROVIDER=ollama` and `/health` returns ok.
+- Step 4: **passed (automated)** — `test_responses_do_not_reveal_the_chat_provider_or_model`.
+- Step 5: **passed** — after `init_scratch_db.py`, `\d conversations` has no `pending_action`.
