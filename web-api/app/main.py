@@ -15,12 +15,17 @@ configure_tracing("web-api")
 configure_logging()
 
 from app.db import engine, get_db  # noqa: E402
+from app.llm import get_chat_model  # noqa: E402
 from app.routers import auth, conversations, diaries, todos, uploads  # noqa: E402
 from app.settings import get_settings  # noqa: E402
 
 logger = get_logger(__name__)
 
 _settings = get_settings()
+# Build the chat model at startup so a bad provider config (unknown provider, missing package
+# or key) stops the app at boot instead of failing on the first chat message.
+get_chat_model()
+logger.info("Chat model ready (provider=%s)", _settings.chat_provider)
 
 app = FastAPI(
     title="Living Genie API",

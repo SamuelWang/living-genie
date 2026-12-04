@@ -35,6 +35,7 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor  # noqa: E402
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import (  # noqa: E402
     InMemorySpanExporter,
 )
+from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, ToolMessage  # noqa: E402
 from sqlalchemy import event, text  # noqa: E402
 from sqlalchemy.orm import sessionmaker  # noqa: E402
 
@@ -322,59 +323,68 @@ def fake_vector_store(monkeypatch):
 
 @dataclass
 class FakeOllamaClient:
-    """Deterministic stand-in for the ollama.Client used by embeddings.py/chat.py."""
-
-    chat_tokens: list[str] = field(default_factory=lambda: ["This ", "is ", "a ", "canned ", "reply."])
-    raise_on_chat: bool = False
-    tool_call_turns: list[list[dict]] = field(default_factory=list)
-    """Each item is one non-streaming loop iteration's tool_calls, e.g.
-    [{"name": "create_todo", "arguments": {"title": "Buy milk"}}]. Once exhausted, further
-    stream=False calls return tool_calls=None, ending run_chat_with_tools's loop."""
-    _tool_turn_index: int = field(default=0, init=False)
-    last_tool_results: list[str] = field(default_factory=list, init=False)
-    """Contents of the tool-result messages passed to the most recent streaming call."""
+    """Deterministic stand-in for the ollama.Client used by embeddings.py (embeddings only —
+    chat goes through the LangChain chat model, faked by FakeChatModel below)."""
 
     def embed(self, model: str, input: list[str]) -> SimpleNamespace:
         return SimpleNamespace(embeddings=[[0.1, 0.2, 0.3] for _ in input])
-
-    def chat(
-        self,
-        model: str,
-        messages: list[dict],
-        stream: bool = True,
-        tools: list[dict] | None = None,
-        think: bool | str | None = None,
-        options: dict | None = None,
-    ):
-        if self.raise_on_chat:
-            raise RuntimeError("fake chat failure")
-        if stream:
-            self.last_tool_results = [m["content"] for m in messages if m.get("role") == "tool"]
-            return self._stream_tokens()
-        return self._next_nonstream_response()
-
-    def _stream_tokens(self):
-        for token in self.chat_tokens:
-            yield SimpleNamespace(message=SimpleNamespace(content=token))
-
-    def _next_nonstream_response(self) -> SimpleNamespace:
-        if self._tool_turn_index < len(self.tool_call_turns):
-            calls = self.tool_call_turns[self._tool_turn_index]
-            self._tool_turn_index += 1
-            tool_calls = [
-                SimpleNamespace(function=SimpleNamespace(name=call["name"], arguments=call["arguments"]))
-                for call in calls
-            ]
-            return SimpleNamespace(message=SimpleNamespace(content="", tool_calls=tool_calls))
-        return SimpleNamespace(message=SimpleNamespace(content="", tool_calls=None))
 
 
 @pytest.fixture
 def fake_ollama_client(monkeypatch):
     client = FakeOllamaClient()
     monkeypatch.setattr("app.embeddings.get_ollama_client", lambda: client)
-    monkeypatch.setattr("app.chat.get_ollama_client", lambda: client)
     return client
+
+
+@dataclass
+class FakeChatModel:
+    """Deterministic stand-in for the LangChain chat model returned by app.llm.get_chat_model,
+    covering the parts chat.py uses: bind_tools(), invoke() and stream()."""
+
+    chat_tokens: list[str] = field(default_factory=lambda: ["This ", "is ", "a ", "canned ", "reply."])
+    raise_on_chat: bool = False
+    tool_call_turns: list[list[dict]] = field(default_factory=list)
+    """Each item is one invoke() (tool-loop iteration)'s tool calls, e.g.
+    [{"name": "create_todo", "arguments": {"title": "Buy milk"}}]. Once exhausted, further
+    invoke() calls return no tool calls, ending run_chat_with_tools's loop."""
+    _tool_turn_index: int = field(default=0, init=False)
+    bound_tools: list[dict] | None = field(default=None, init=False)
+    last_tool_results: list[str] = field(default_factory=list, init=False)
+    """Contents of the ToolMessages passed to the most recent stream() call."""
+
+    def bind_tools(self, tools: list[dict]) -> "FakeChatModel":
+        self.bound_tools = tools
+        return self
+
+    def invoke(self, messages: list[BaseMessage]) -> AIMessage:
+        if self.raise_on_chat:
+            raise RuntimeError("fake chat failure")
+        if self._tool_turn_index < len(self.tool_call_turns):
+            calls = self.tool_call_turns[self._tool_turn_index]
+            self._tool_turn_index += 1
+            return AIMessage(
+                content="",
+                tool_calls=[
+                    {"name": call["name"], "args": call["arguments"], "id": f"call_{i}"}
+                    for i, call in enumerate(calls)
+                ],
+            )
+        return AIMessage(content="")
+
+    def stream(self, messages: list[BaseMessage]):
+        if self.raise_on_chat:
+            raise RuntimeError("fake chat failure")
+        self.last_tool_results = [m.content for m in messages if isinstance(m, ToolMessage)]
+        for token in self.chat_tokens:
+            yield AIMessageChunk(content=token)
+
+
+@pytest.fixture
+def fake_chat_model(monkeypatch, fake_ollama_client):
+    model = FakeChatModel()
+    monkeypatch.setattr("app.chat.get_chat_model", lambda: model)
+    return model
 
 
 @dataclass

@@ -19,7 +19,7 @@ def _seed_point(
 
 
 def test_response_content_type_is_event_stream(
-    authed_user_real_commits: AuthedUser, fake_vector_store, fake_ollama_client
+    authed_user_real_commits: AuthedUser, fake_vector_store, fake_chat_model
 ):
     conversation_id = authed_user_real_commits.client.post("/conversations").json()["id"]
     resp = authed_user_real_commits.client.post(
@@ -30,7 +30,7 @@ def test_response_content_type_is_event_stream(
 
 
 def test_event_ordering_is_citations_then_tokens_then_done(
-    authed_user_real_commits: AuthedUser, fake_vector_store, fake_ollama_client
+    authed_user_real_commits: AuthedUser, fake_vector_store, fake_chat_model
 ):
     conversation_id = authed_user_real_commits.client.post("/conversations").json()["id"]
     resp = authed_user_real_commits.client.post(
@@ -46,7 +46,7 @@ def test_event_ordering_is_citations_then_tokens_then_done(
 
 
 def test_empty_retrieval_still_returns_200_with_no_citations(
-    authed_user_real_commits: AuthedUser, fake_vector_store, fake_ollama_client
+    authed_user_real_commits: AuthedUser, fake_vector_store, fake_chat_model
 ):
     conversation_id = authed_user_real_commits.client.post("/conversations").json()["id"]
     resp = authed_user_real_commits.client.post(
@@ -61,7 +61,7 @@ def test_empty_retrieval_still_returns_200_with_no_citations(
 
 
 def test_successful_reply_persists_assistant_message_with_citations(
-    authed_user_real_commits: AuthedUser, fake_vector_store, fake_ollama_client
+    authed_user_real_commits: AuthedUser, fake_vector_store, fake_chat_model
 ):
     entry_resp = authed_user_real_commits.client.post(
         "/diaries", json={"title": "Trip", "content": "Draft."}
@@ -92,9 +92,9 @@ def test_successful_reply_persists_assistant_message_with_citations(
 
 
 def test_generation_failure_yields_error_event_and_persists_nothing(
-    authed_user_real_commits: AuthedUser, fake_vector_store, fake_ollama_client
+    authed_user_real_commits: AuthedUser, fake_vector_store, fake_chat_model
 ):
-    fake_ollama_client.raise_on_chat = True
+    fake_chat_model.raise_on_chat = True
 
     conversation_id = authed_user_real_commits.client.post("/conversations").json()["id"]
     resp = authed_user_real_commits.client.post(
@@ -111,3 +111,26 @@ def test_generation_failure_yields_error_event_and_persists_nothing(
     assert get_resp.status_code == 200, get_resp.text
     roles = [m["role"] for m in get_resp.json()["messages"]]
     assert roles == ["user"]
+
+
+def test_responses_do_not_reveal_the_chat_provider_or_model(
+    authed_user_real_commits: AuthedUser, fake_vector_store, fake_chat_model
+):
+    from app.settings import get_settings
+
+    settings = get_settings()
+    client = authed_user_real_commits.client
+    conversation_id = client.post("/conversations").json()["id"]
+    stream_resp = client.post(
+        f"/conversations/{conversation_id}/messages", json={"content": "Hello"}
+    )
+    detail_resp = client.get(f"/conversations/{conversation_id}")
+    list_resp = client.get("/conversations")
+
+    for resp in (stream_resp, detail_resp, list_resp):
+        assert resp.status_code == 200, resp.text
+        body = resp.text.lower()
+        assert settings.chat_provider.lower() not in body
+        assert settings.chat_model.lower() not in body
+        for header_value in resp.headers.values():
+            assert settings.chat_provider.lower() not in header_value.lower()

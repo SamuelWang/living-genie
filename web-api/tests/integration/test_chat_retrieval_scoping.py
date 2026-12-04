@@ -26,7 +26,7 @@ def test_user_a_never_retrieves_user_b_citations(
     authed_user_real_commits: AuthedUser,
     other_user_real_commits: AuthedUser,
     fake_vector_store,
-    fake_ollama_client,
+    fake_chat_model,
 ):
     # Both users must go through the real-commit fixtures: the chat endpoint's closing write
     # opens its own SessionLocal(), which can't see rows created inside the SAVEPOINT-wrapped
@@ -70,7 +70,7 @@ def test_user_a_never_retrieves_user_b_citations(
 
 
 def test_citations_are_deduped_per_diary_entry(
-    authed_user_real_commits: AuthedUser, fake_vector_store, fake_ollama_client
+    authed_user_real_commits: AuthedUser, fake_vector_store, fake_chat_model
 ):
     entry_resp = authed_user_real_commits.client.post(
         "/diaries", json={"title": "Trip", "content": "Draft."}

@@ -3,9 +3,10 @@ import uuid
 from datetime import date
 from typing import Callable, Iterator
 
+from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage, ToolMessage
 from opentelemetry import trace
 
-from app.embeddings import get_ollama_client
+from app.llm import get_chat_model
 from app.models import Message
 from app.observability import get_logger
 from app.settings import get_settings
@@ -67,66 +68,32 @@ def run_chat_with_tools(
     — a generator's body wouldn't execute until the caller's first next().
     """
     settings = get_settings()
-    client = get_ollama_client()
-    # Deciding whether to call a tool is a structured yes/no choice, not creative
-    # writing — a low, near-deterministic temperature makes that decision far more
-    # reliable. The persona-driven final reply keeps the higher, more expressive
-    # temperature separately (reply_options below).
-    tool_options = {
-        "temperature": settings.ollama_tool_temperature,
-        "repeat_penalty": settings.ollama_chat_repeat_penalty,
-    }
-    reply_options = {
-        "temperature": settings.ollama_chat_temperature,
-        "repeat_penalty": settings.ollama_chat_repeat_penalty,
-    }
-    messages: list[dict] = [
-        {"role": "system", "content": system_prompt},
-        {"role": "user", "content": user_prompt},
+    model = get_chat_model()
+    model_with_tools = model.bind_tools(TODO_TOOLS)
+    messages: list[BaseMessage] = [
+        SystemMessage(content=system_prompt),
+        HumanMessage(content=user_prompt),
     ]
     mutated: list[tuple[str, uuid.UUID]] = []
 
     for iteration in range(1, settings.chat_tool_max_iterations + 1):
-        with tracer.start_as_current_span("chat.ollama_call") as span:
+        with tracer.start_as_current_span("chat.llm_call") as span:
             span.set_attribute("chat.iteration", iteration)
-            response = client.chat(
-                model=settings.ollama_chat_model,
-                messages=messages,
-                tools=TODO_TOOLS,
-                stream=False,
-                think=settings.ollama_chat_think,
-                options=tool_options,
-            )
-        message = response.message
-        if not message.tool_calls:
+            span.set_attribute("chat.provider", settings.chat_provider)
+            response = model_with_tools.invoke(messages)
+        if not response.tool_calls:
             break
 
-        messages.append(
-            {
-                "role": "assistant",
-                "content": message.content or "",
-                "tool_calls": [
-                    {
-                        "function": {
-                            "name": tool_call.function.name,
-                            "arguments": dict(tool_call.function.arguments),
-                        }
-                    }
-                    for tool_call in message.tool_calls
-                ],
-            }
-        )
-        for tool_call in message.tool_calls:
-            name = tool_call.function.name
-            arguments = dict(tool_call.function.arguments)
-            result = execute_tool_call(name, arguments)
+        messages.append(response)
+        for tool_call in response.tool_calls:
+            result = execute_tool_call(tool_call["name"], dict(tool_call["args"]))
             todo_id = result.get("todo_id")
             if todo_id:
                 ref = ("todo", uuid.UUID(todo_id))
                 if ref not in mutated:
                     mutated.append(ref)
             messages.append(
-                {"role": "tool", "tool_name": name, "content": json.dumps(result)}
+                ToolMessage(content=json.dumps(result), tool_call_id=tool_call["id"] or "")
             )
     else:
         logger.warning(
@@ -135,15 +102,10 @@ def run_chat_with_tools(
         )
 
     def _stream_final_reply() -> Iterator[str]:
-        stream = client.chat(
-            model=settings.ollama_chat_model,
-            messages=messages,
-            stream=True,
-            think=settings.ollama_chat_think,
-            options=reply_options,
-        )
-        for chunk in stream:
-            if chunk.message.content:
-                yield chunk.message.content
+        for chunk in model.stream(messages):
+            # .text joins text content for both plain-string content (Ollama/OpenAI) and
+            # content-block lists (Anthropic/Gemini).
+            if chunk.text:
+                yield chunk.text
 
     return mutated, _stream_final_reply()

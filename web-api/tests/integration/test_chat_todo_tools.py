@@ -20,9 +20,9 @@ def _content_of_last_assistant_message(authed_user: AuthedUser, conversation_id:
 
 
 def test_create_todo_executes_in_the_same_turn(
-    authed_user_real_commits: AuthedUser, fake_vector_store, fake_ollama_client
+    authed_user_real_commits: AuthedUser, fake_vector_store, fake_chat_model
 ):
-    fake_ollama_client.tool_call_turns = [
+    fake_chat_model.tool_call_turns = [
         [{"name": "create_todo", "arguments": {"title": "Buy milk"}}]
     ]
     conversation_id = authed_user_real_commits.client.post("/conversations").json()["id"]
@@ -41,12 +41,12 @@ def test_create_todo_executes_in_the_same_turn(
 
 
 def test_complete_todo_mutates_in_the_same_turn(
-    authed_user_real_commits: AuthedUser, fake_vector_store, fake_ollama_client
+    authed_user_real_commits: AuthedUser, fake_vector_store, fake_chat_model
 ):
     create_resp = authed_user_real_commits.client.post("/todos", json={"title": "Errand"})
     todo_id = create_resp.json()["id"]
 
-    fake_ollama_client.tool_call_turns = [
+    fake_chat_model.tool_call_turns = [
         [{"name": "complete_todo", "arguments": {"title": "Errand"}}]
     ]
     conversation_id = authed_user_real_commits.client.post("/conversations").json()["id"]
@@ -59,12 +59,12 @@ def test_complete_todo_mutates_in_the_same_turn(
 
 
 def test_delete_todo_mutates_in_the_same_turn(
-    authed_user_real_commits: AuthedUser, fake_vector_store, fake_ollama_client
+    authed_user_real_commits: AuthedUser, fake_vector_store, fake_chat_model
 ):
     create_resp = authed_user_real_commits.client.post("/todos", json={"title": "Errand"})
     todo_id = create_resp.json()["id"]
 
-    fake_ollama_client.tool_call_turns = [
+    fake_chat_model.tool_call_turns = [
         [{"name": "delete_todo", "arguments": {"title": "Errand"}}]
     ]
     conversation_id = authed_user_real_commits.client.post("/conversations").json()["id"]
@@ -80,12 +80,12 @@ def test_delete_todo_mutates_in_the_same_turn(
 
 
 def test_update_todo_mutates_in_the_same_turn(
-    authed_user_real_commits: AuthedUser, fake_vector_store, fake_ollama_client
+    authed_user_real_commits: AuthedUser, fake_vector_store, fake_chat_model
 ):
     create_resp = authed_user_real_commits.client.post("/todos", json={"title": "Errand"})
     todo_id = create_resp.json()["id"]
 
-    fake_ollama_client.tool_call_turns = [
+    fake_chat_model.tool_call_turns = [
         [
             {
                 "name": "update_todo",
@@ -101,12 +101,12 @@ def test_update_todo_mutates_in_the_same_turn(
 
 
 def test_ambiguous_title_returns_conversational_result_without_mutating(
-    authed_user_real_commits: AuthedUser, fake_vector_store, fake_ollama_client
+    authed_user_real_commits: AuthedUser, fake_vector_store, fake_chat_model
 ):
     first = authed_user_real_commits.client.post("/todos", json={"title": "Errand"}).json()
     second = authed_user_real_commits.client.post("/todos", json={"title": "Errand"}).json()
 
-    fake_ollama_client.tool_call_turns = [
+    fake_chat_model.tool_call_turns = [
         [{"name": "complete_todo", "arguments": {"title": "Errand"}}]
     ]
     conversation_id = authed_user_real_commits.client.post("/conversations").json()["id"]
@@ -121,9 +121,9 @@ def test_ambiguous_title_returns_conversational_result_without_mutating(
 
 
 def test_not_found_title_returns_conversational_result_without_raising(
-    authed_user_real_commits: AuthedUser, fake_vector_store, fake_ollama_client
+    authed_user_real_commits: AuthedUser, fake_vector_store, fake_chat_model
 ):
-    fake_ollama_client.tool_call_turns = [
+    fake_chat_model.tool_call_turns = [
         [{"name": "complete_todo", "arguments": {"title": "Nonexistent"}}]
     ]
     conversation_id = authed_user_real_commits.client.post("/conversations").json()["id"]
@@ -135,14 +135,14 @@ def test_not_found_title_returns_conversational_result_without_raising(
 
 
 def test_delete_todo_fuzzy_matches_paraphrased_title(
-    authed_user_real_commits: AuthedUser, fake_vector_store, fake_ollama_client
+    authed_user_real_commits: AuthedUser, fake_vector_store, fake_chat_model
 ):
     create_resp = authed_user_real_commits.client.post(
         "/todos", json={"title": "牙醫回診：洗牙"}
     )
     todo_id = create_resp.json()["id"]
 
-    fake_ollama_client.tool_call_turns = [
+    fake_chat_model.tool_call_turns = [
         [{"name": "delete_todo", "arguments": {"title": "洗牙"}}]
     ]
     conversation_id = authed_user_real_commits.client.post("/conversations").json()["id"]
@@ -155,7 +155,7 @@ def test_delete_todo_fuzzy_matches_paraphrased_title(
 
 
 def test_fuzzy_match_stays_cautious_when_titles_are_similarly_close(
-    authed_user_real_commits: AuthedUser, fake_vector_store, fake_ollama_client
+    authed_user_real_commits: AuthedUser, fake_vector_store, fake_chat_model
 ):
     first = authed_user_real_commits.client.post(
         "/todos", json={"title": "Dentist checkup - teeth cleaning"}
@@ -164,7 +164,7 @@ def test_fuzzy_match_stays_cautious_when_titles_are_similarly_close(
         "/todos", json={"title": "Dentist checkup - annual physical"}
     ).json()
 
-    fake_ollama_client.tool_call_turns = [
+    fake_chat_model.tool_call_turns = [
         [{"name": "complete_todo", "arguments": {"title": "Dentist checkup"}}]
     ]
     conversation_id = authed_user_real_commits.client.post("/conversations").json()["id"]
@@ -179,9 +179,9 @@ def test_fuzzy_match_stays_cautious_when_titles_are_similarly_close(
 
 
 def test_failed_tool_result_is_returned_to_the_model(
-    authed_user_real_commits: AuthedUser, fake_vector_store, fake_ollama_client
+    authed_user_real_commits: AuthedUser, fake_vector_store, fake_chat_model
 ):
-    fake_ollama_client.tool_call_turns = [
+    fake_chat_model.tool_call_turns = [
         [{"name": "delete_todo", "arguments": {"title": "Nonexistent"}}]
     ]
     conversation_id = authed_user_real_commits.client.post("/conversations").json()["id"]
@@ -190,13 +190,13 @@ def test_failed_tool_result_is_returned_to_the_model(
 
     # No hard-coded failure reply: the tool's error goes back to the model as the tool
     # result, and the model's own reply is what gets streamed and saved.
-    assert any("No todo found with title" in r for r in fake_ollama_client.last_tool_results)
+    assert any("No todo found with title" in r for r in fake_chat_model.last_tool_results)
     reply = _content_of_last_assistant_message(authed_user_real_commits, conversation_id)
-    assert reply == "".join(fake_ollama_client.chat_tokens)
+    assert reply == "".join(fake_chat_model.chat_tokens)
 
 
 def test_delete_todo_disambiguates_same_title_by_due_date(
-    authed_user_real_commits: AuthedUser, fake_vector_store, fake_ollama_client
+    authed_user_real_commits: AuthedUser, fake_vector_store, fake_chat_model
 ):
     target = authed_user_real_commits.client.post(
         "/todos", json={"title": "洗牙", "due_date": "2027-01-30"}
@@ -205,7 +205,7 @@ def test_delete_todo_disambiguates_same_title_by_due_date(
         "/todos", json={"title": "洗牙", "due_date": "2027-03-15"}
     ).json()
 
-    fake_ollama_client.tool_call_turns = [
+    fake_chat_model.tool_call_turns = [
         [
             {
                 "name": "delete_todo",
@@ -227,7 +227,7 @@ def test_delete_todo_disambiguates_same_title_by_due_date(
 
 
 def test_delete_todo_same_title_without_due_date_stays_ambiguous(
-    authed_user_real_commits: AuthedUser, fake_vector_store, fake_ollama_client
+    authed_user_real_commits: AuthedUser, fake_vector_store, fake_chat_model
 ):
     first = authed_user_real_commits.client.post(
         "/todos", json={"title": "洗牙", "due_date": "2027-01-30"}
@@ -236,7 +236,7 @@ def test_delete_todo_same_title_without_due_date_stays_ambiguous(
         "/todos", json={"title": "洗牙", "due_date": "2027-03-15"}
     ).json()
 
-    fake_ollama_client.tool_call_turns = [
+    fake_chat_model.tool_call_turns = [
         [{"name": "delete_todo", "arguments": {"title": "洗牙"}}]
     ]
     conversation_id = authed_user_real_commits.client.post("/conversations").json()["id"]
@@ -248,7 +248,7 @@ def test_delete_todo_same_title_without_due_date_stays_ambiguous(
 
 
 def test_delete_todo_with_due_date_matching_neither_todo_is_not_found(
-    authed_user_real_commits: AuthedUser, fake_vector_store, fake_ollama_client
+    authed_user_real_commits: AuthedUser, fake_vector_store, fake_chat_model
 ):
     first = authed_user_real_commits.client.post(
         "/todos", json={"title": "洗牙", "due_date": "2027-01-30"}
@@ -257,7 +257,7 @@ def test_delete_todo_with_due_date_matching_neither_todo_is_not_found(
         "/todos", json={"title": "洗牙", "due_date": "2027-03-15"}
     ).json()
 
-    fake_ollama_client.tool_call_turns = [
+    fake_chat_model.tool_call_turns = [
         [
             {
                 "name": "delete_todo",
@@ -277,7 +277,7 @@ def test_delete_todo_with_due_date_matching_neither_todo_is_not_found(
 
     assert any(
         "No todo found with title" in r and "2027-06-01" in r
-        for r in fake_ollama_client.last_tool_results
+        for r in fake_chat_model.last_tool_results
     )
 
 
@@ -285,12 +285,12 @@ def test_cross_user_scoping_only_acts_on_own_todo(
     authed_user_real_commits: AuthedUser,
     other_user_real_commits: AuthedUser,
     fake_vector_store,
-    fake_ollama_client,
+    fake_chat_model,
 ):
     a_todo = authed_user_real_commits.client.post("/todos", json={"title": "Errand"}).json()
     b_todo = other_user_real_commits.client.post("/todos", json={"title": "Errand"}).json()
 
-    fake_ollama_client.tool_call_turns = [
+    fake_chat_model.tool_call_turns = [
         [{"name": "complete_todo", "arguments": {"title": "Errand"}}]
     ]
     conversation_id = authed_user_real_commits.client.post("/conversations").json()["id"]

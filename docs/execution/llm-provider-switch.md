@@ -41,33 +41,33 @@ Sections are in implementation order. Each ends with the backend test suite pass
 
 ## 4. Provider abstraction with LangChain (FR-1 – FR-4)
 
-- [ ] `pyproject.toml`: add `langchain`, `langchain-core`, `langchain-ollama`,
+- [x] `pyproject.toml`: add `langchain`, `langchain-core`, `langchain-ollama`,
       `langchain-anthropic`, `langchain-openai`, `langchain-google-genai`; `uv lock`.
-- [ ] `app/settings.py`: add `chat_provider` (default `ollama`), `chat_model`
+- [x] `app/settings.py`: add `chat_provider` (default `ollama`), `chat_model`
       (default `gemma4:e2b-it-qat`), `chat_temperature` (default `0.3`); remove
       `ollama_chat_model`, `ollama_chat_temperature`, `ollama_tool_temperature`,
       `ollama_chat_repeat_penalty`, `ollama_chat_think`; add a `model_validator` that checks the
       provider is supported and its key env var is set (`_REQUIRED_KEYS`).
-- [ ] New `app/llm.py`: `get_chat_model()` (`lru_cache`, `init_chat_model`, `base_url` only for
+- [x] New `app/llm.py`: `get_chat_model()` (`lru_cache`, `init_chat_model`, `base_url` only for
       Ollama).
-- [ ] `app/chat.py`: rewrite `run_chat_with_tools` on LangChain messages —
+- [x] `app/chat.py`: rewrite `run_chat_with_tools` on LangChain messages —
       `bind_tools(TODO_TOOLS).invoke()` loop, `ToolMessage(tool_call_id=...)`, final
       `model.stream()` reading `chunk.text`.
-- [ ] `app/main.py`: call `get_chat_model()` in the lifespan so bad config fails at startup.
-- [ ] `tests/conftest.py`: add `FakeChatModel` (`bind_tools` / `invoke` / `stream`) and patch
+- [x] `app/main.py`: call `get_chat_model()` in the lifespan so bad config fails at startup.
+- [x] `tests/conftest.py`: add `FakeChatModel` (`bind_tools` / `invoke` / `stream`) and patch
       `get_chat_model`; keep the fake Ollama `embed()`; make sure tests don't need real keys.
-- [ ] Update `test_chat_sse_stream.py`, `test_chat_retrieval_scoping.py`,
+- [x] Update `test_chat_sse_stream.py`, `test_chat_retrieval_scoping.py`,
       `test_chat_todo_tools.py` to the new fake.
-- [ ] New `tests/unit/test_llm_settings.py`: unknown provider fails; missing key fails;
+- [x] New `tests/unit/test_llm_settings.py`: unknown provider fails; missing key fails;
       `ollama` needs no key; `get_chat_model()` passes `base_url` only for Ollama.
 
 ## 5. Observability (FR-8)
 
-- [ ] Span `chat.ollama_call` → `chat.llm_call` with `chat.iteration`, `chat.provider`.
+- [x] Span `chat.ollama_call` → `chat.llm_call` with `chat.iteration`, `chat.provider`.
 - [x] Span `chat.tool_call`: drop `tool.user_confirmed`, `tool.gated`.
 - [x] `living_genie_tool_calls_total`: labels `tool_name` only.
 - [x] `grafana/dashboards/overview.json`: update the tool-calls panel query and legend.
-- [ ] Update `test_chat_tracing.py`, `test_metrics.py`.
+- [x] Update `test_chat_tracing.py`, `test_metrics.py`.
 
 ## 6. Config, containers, scripts
 

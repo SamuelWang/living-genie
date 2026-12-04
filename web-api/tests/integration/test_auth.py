@@ -73,6 +73,9 @@ def test_diaries_with_expired_session_401(authed_user: AuthedUser, db_session: S
     db_session.add(expired_session)
     db_session.commit()
 
+    # Clear the login cookie first so the request carries only the expired session; otherwise
+    # two same-named cookies are sent and which one the server reads depends on jar order.
+    authed_user.client.cookies.clear()
     authed_user.client.cookies.set(COOKIE_NAME, expired_session.id)
     resp = authed_user.client.get("/diaries")
     assert resp.status_code == 401
