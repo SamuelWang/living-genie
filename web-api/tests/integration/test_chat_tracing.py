@@ -20,15 +20,15 @@ def _chat_spans(span_exporter) -> dict[str, list[ReadableSpan]]:
     return spans
 
 
-def test_chat_request_emits_pipeline_spans_with_confirmed_tool_call(
+def test_chat_request_emits_pipeline_spans_with_tool_call(
     authed_user_real_commits: AuthedUser, fake_vector_store, fake_ollama_client, span_exporter
 ):
     authed_user_real_commits.client.post("/todos", json={"title": "Errand"})
     fake_ollama_client.tool_call_turns = [
-        [{"name": "complete_todo", "arguments": {"title": "Errand", "user_confirmed": True}}]
+        [{"name": "complete_todo", "arguments": {"title": "Errand"}}]
     ]
 
-    _send_message(authed_user_real_commits, "Yes, mark my errand done.")
+    _send_message(authed_user_real_commits, "Mark my errand done.")
 
     spans = _chat_spans(span_exporter)
     for name in ("chat.embed_query", "chat.qdrant_search", "chat.build_prompt"):
@@ -40,24 +40,9 @@ def test_chat_request_emits_pipeline_spans_with_confirmed_tool_call(
 
     (tool_span,) = spans["chat.tool_call"]
     assert tool_span.attributes["tool.name"] == "complete_todo"
-    assert tool_span.attributes["tool.user_confirmed"] is True
-    assert tool_span.attributes["tool.gated"] is False
+    assert "tool.user_confirmed" not in tool_span.attributes
+    assert "tool.gated" not in tool_span.attributes
 
     trace_ids = {span.context.trace_id for group in spans.values() for span in group}
     assert len(trace_ids) == 1
 
-
-def test_chat_request_records_gated_tool_call(
-    authed_user_real_commits: AuthedUser, fake_vector_store, fake_ollama_client, span_exporter
-):
-    authed_user_real_commits.client.post("/todos", json={"title": "Errand"})
-    fake_ollama_client.tool_call_turns = [
-        [{"name": "delete_todo", "arguments": {"title": "Errand"}}]
-    ]
-
-    _send_message(authed_user_real_commits, "Delete my errand.")
-
-    (tool_span,) = _chat_spans(span_exporter)["chat.tool_call"]
-    assert tool_span.attributes["tool.name"] == "delete_todo"
-    assert tool_span.attributes["tool.user_confirmed"] is False
-    assert tool_span.attributes["tool.gated"] is True

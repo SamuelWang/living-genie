@@ -238,8 +238,8 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "sum by (tool_name, user_confirmed) (increase(living_genie_tool_calls_total{job=\"web-api\"}[$__rate_interval]))",
-          "legendFormat": "{{tool_name}} (confirmed={{user_confirmed}})"
+          "expr": "sum by (tool_name) (increase(living_genie_tool_calls_total{job=\"web-api\"}[$__rate_interval]))",
+          "legendFormat": "{{tool_name}}"
         }
       ]
     },

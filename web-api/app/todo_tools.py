@@ -17,8 +17,8 @@ tracer = trace.get_tracer(__name__)
 
 TOOL_CALL_COUNTER = Counter(
     "living_genie_tool_calls_total",
-    "Todo tool calls, broken down by tool name and whether user_confirmed gated them.",
-    ["tool_name", "user_confirmed"],
+    "Todo tool calls, broken down by tool name.",
+    ["tool_name"],
 )
 
 TODO_TOOLS: list[dict] = [
@@ -26,7 +26,7 @@ TODO_TOOLS: list[dict] = [
         "type": "function",
         "function": {
             "name": "create_todo",
-            "description": "Create a new todo for the user. Does not require confirmation.",
+            "description": "Create a new todo for the user.",
             "parameters": {
                 "type": "object",
                 "required": ["title"],
@@ -49,15 +49,14 @@ TODO_TOOLS: list[dict] = [
         "function": {
             "name": "update_todo",
             "description": (
-                "Change an existing todo's title, description, or due date. Only call this "
-                "after the user has explicitly confirmed the exact change in a prior message, "
-                "and only then set user_confirmed=true. Always include `title` (the todo's "
-                "CURRENT title, used to find it) even when you are renaming it via `new_title` "
-                "— `title` must never be omitted, and it is not the same field as `new_title`."
+                "Change an existing todo's title, description, or due date. Always include "
+                "`title` (the todo's CURRENT title, used to find it) even when you are renaming "
+                "it via `new_title` — `title` must never be omitted, and it is not the same "
+                "field as `new_title`."
             ),
             "parameters": {
                 "type": "object",
-                "required": ["title", "user_confirmed"],
+                "required": ["title"],
                 "properties": {
                     "title": {
                         "type": "string",
@@ -79,7 +78,6 @@ TODO_TOOLS: list[dict] = [
                     },
                     "new_description": {"type": "string"},
                     "new_due_date": {"type": "string", "description": "YYYY-MM-DD"},
-                    "user_confirmed": {"type": "boolean"},
                 },
             },
         },
@@ -88,10 +86,10 @@ TODO_TOOLS: list[dict] = [
         "type": "function",
         "function": {
             "name": "complete_todo",
-            "description": "Mark a todo as completed. Requires prior user confirmation.",
+            "description": "Mark a todo as completed.",
             "parameters": {
                 "type": "object",
-                "required": ["title", "user_confirmed"],
+                "required": ["title"],
                 "properties": {
                     "title": {"type": "string"},
                     "due_date": {
@@ -101,7 +99,6 @@ TODO_TOOLS: list[dict] = [
                             "from other todos sharing the same title."
                         ),
                     },
-                    "user_confirmed": {"type": "boolean"},
                 },
             },
         },
@@ -110,10 +107,10 @@ TODO_TOOLS: list[dict] = [
         "type": "function",
         "function": {
             "name": "delete_todo",
-            "description": "Permanently delete a todo. Requires prior user confirmation.",
+            "description": "Permanently delete a todo.",
             "parameters": {
                 "type": "object",
-                "required": ["title", "user_confirmed"],
+                "required": ["title"],
                 "properties": {
                     "title": {"type": "string"},
                     "due_date": {
@@ -123,21 +120,11 @@ TODO_TOOLS: list[dict] = [
                             "from other todos sharing the same title."
                         ),
                     },
-                    "user_confirmed": {"type": "boolean"},
                 },
             },
         },
     },
 ]
-
-_NEEDS_CONFIRMATION: dict = {
-    "ok": False,
-    "reason": "needs_confirmation",
-    "message": (
-        "Not performed: ask the user to confirm this exact change first, then call again "
-        "with user_confirmed=true."
-    ),
-}
 
 _FUZZY_MATCH_THRESHOLD = 0.6
 _FUZZY_MATCH_MARGIN = 0.15
@@ -245,10 +232,7 @@ def update_todo(
     new_title: str | None = None,
     new_description: str | None = None,
     new_due_date: str | None = None,
-    user_confirmed: bool = False,
 ) -> dict:
-    if user_confirmed is not True:
-        return _NEEDS_CONFIRMATION
     found = _find_todo_by_title(db, user_id, title, due_date)
     if isinstance(found, dict):
         return found
@@ -270,10 +254,7 @@ def complete_todo(
     user_id: uuid.UUID,
     title: str,
     due_date: str | None = None,
-    user_confirmed: bool = False,
 ) -> dict:
-    if user_confirmed is not True:
-        return _NEEDS_CONFIRMATION
     found = _find_todo_by_title(db, user_id, title, due_date)
     if isinstance(found, dict):
         return found
@@ -290,10 +271,7 @@ def delete_todo(
     user_id: uuid.UUID,
     title: str,
     due_date: str | None = None,
-    user_confirmed: bool = False,
 ) -> dict:
-    if user_confirmed is not True:
-        return _NEEDS_CONFIRMATION
     found = _find_todo_by_title(db, user_id, title, due_date)
     if isinstance(found, dict):
         return found
@@ -318,18 +296,13 @@ def execute_tool(db: Session, user_id: uuid.UUID, name: str, arguments: dict[str
     if handler is None:
         return {"ok": False, "message": f"Unknown tool '{name}'."}
 
-    user_confirmed = bool(arguments.get("user_confirmed", False))
     with tracer.start_as_current_span("chat.tool_call") as span:
         span.set_attribute("tool.name", name)
-        span.set_attribute("tool.user_confirmed", user_confirmed)
         try:
             result = handler(db, user_id, **arguments)
         except TypeError:
             logger.warning("Bad arguments for tool %s: %r", name, arguments)
             result = {"ok": False, "message": "Invalid arguments for this tool call."}
-        span.set_attribute("tool.gated", result.get("reason") == "needs_confirmation")
 
-    TOOL_CALL_COUNTER.labels(
-        tool_name=name, user_confirmed=str(user_confirmed).lower()
-    ).inc()
+    TOOL_CALL_COUNTER.labels(tool_name=name).inc()
     return result

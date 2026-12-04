@@ -11,11 +11,16 @@ from app.chat import build_system_prompt, build_user_prompt
 from app.models import Message
 
 
-def test_build_system_prompt_includes_scope_guarding_rules():
+def test_build_system_prompt_includes_role_scope_and_language():
     prompt = build_system_prompt()
     assert "Living Genie" in prompt
-    assert "firmly decline" in prompt
-    assert "same language" in prompt
+    assert "politely decline" in prompt
+    assert "language the user wrote in" in prompt
+
+
+def test_build_system_prompt_includes_todays_date():
+    prompt = build_system_prompt()
+    assert date.today().isoformat() in prompt
 
 
 def test_build_system_prompt_has_no_time_ordering_rules():
@@ -24,31 +29,11 @@ def test_build_system_prompt_has_no_time_ordering_rules():
     assert "Next week" not in prompt
 
 
-def test_build_system_prompt_includes_persona_tone_instruction():
+def test_build_system_prompt_has_no_tool_control_rules():
     prompt = build_system_prompt()
-    assert "warm, perceptive companion" in prompt
-
-
-def test_build_system_prompt_includes_todays_date():
-    prompt = build_system_prompt()
-    assert date.today().isoformat() in prompt
-
-
-def test_build_system_prompt_scopes_no_context_rule_to_questions():
-    prompt = build_system_prompt()
-    assert "independent of the retrieved excerpts" in prompt
-    assert "not a question to answer" in prompt
-
-
-def test_build_system_prompt_still_requires_confirmation_before_mutating_tools():
-    prompt = build_system_prompt()
-    assert "do NOT call them yet at this point" in prompt
-    assert "the confirmation rule below" in prompt
-
-
-def test_build_system_prompt_forbids_claiming_untaken_todo_actions():
-    prompt = build_system_prompt()
-    assert "do not claim you did" in prompt
+    assert "confirm" not in prompt
+    assert "user_confirmed" not in prompt
+    assert "do not claim" not in prompt
 
 
 def test_build_user_prompt_uses_no_context_marker_when_no_chunks():

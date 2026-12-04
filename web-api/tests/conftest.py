@@ -330,14 +330,9 @@ class FakeOllamaClient:
     """Each item is one non-streaming loop iteration's tool_calls, e.g.
     [{"name": "create_todo", "arguments": {"title": "Buy milk"}}]. Once exhausted, further
     stream=False calls return tool_calls=None, ending run_chat_with_tools's loop."""
-    confirm_pending_action: bool = True
-    """Canned answer for pending_action_is_confirmed's structured-output classification call
-    (chat.py, `format=...`), independent of tool_call_turns/chat_tokens."""
     _tool_turn_index: int = field(default=0, init=False)
-    last_confirmation_call_kwargs: dict | None = field(default=None, init=False)
-    """Captures the kwargs of the most recent chat() call made with a truthy `format`
-    (pending_action_is_confirmed's structured-output classification call) so tests can assert on
-    things like `think=` being passed, which this fake's return value doesn't otherwise depend on."""
+    last_tool_results: list[str] = field(default_factory=list, init=False)
+    """Contents of the tool-result messages passed to the most recent streaming call."""
 
     def embed(self, model: str, input: list[str]) -> SimpleNamespace:
         return SimpleNamespace(embeddings=[[0.1, 0.2, 0.3] for _ in input])
@@ -349,21 +344,12 @@ class FakeOllamaClient:
         stream: bool = True,
         tools: list[dict] | None = None,
         think: bool | str | None = None,
-        format: str | dict | None = None,
         options: dict | None = None,
     ):
         if self.raise_on_chat:
             raise RuntimeError("fake chat failure")
-        if format:
-            self.last_confirmation_call_kwargs = {
-                "model": model,
-                "think": think,
-                "format": format,
-                "options": options,
-            }
-            content = json.dumps({"confirmed": self.confirm_pending_action})
-            return SimpleNamespace(message=SimpleNamespace(content=content))
         if stream:
+            self.last_tool_results = [m["content"] for m in messages if m.get("role") == "tool"]
             return self._stream_tokens()
         return self._next_nonstream_response()
 

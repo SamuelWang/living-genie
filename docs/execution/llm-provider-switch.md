@@ -20,24 +20,24 @@ Sections are in implementation order. Each ends with the backend test suite pass
 
 ## 2. Remove the confirmation mechanism (FR-5)
 
-- [ ] `app/todo_tools.py`: remove `user_confirmed` from the tool schemas, `update_todo` /
+- [x] `app/todo_tools.py`: remove `user_confirmed` from the tool schemas, `update_todo` /
       `complete_todo` / `delete_todo` signatures, and `execute_tool`; remove the
       `needs_confirmation` result; update tool descriptions.
-- [ ] `app/chat.py`: remove `pending_action_reply`, `pending_action_is_confirmed`,
+- [x] `app/chat.py`: remove `pending_action_reply`, `pending_action_is_confirmed`,
       `_CONFIRMATION_SCHEMA`, `hard_failures` / `_deterministic_failure_reply`;
       `run_chat_with_tools` returns `(mutated_refs, token_iterator)`.
-- [ ] `app/routers/conversations.py`: remove the pending-action branch and its imports.
-- [ ] `app/models.py`: remove `Conversation.pending_action`.
-- [ ] Alembic migration `drop_pending_action_from_conversations` (downgrade re-adds nullable
+- [x] `app/routers/conversations.py`: remove the pending-action branch and its imports.
+- [x] `app/models.py`: remove `Conversation.pending_action`.
+- [x] Alembic migration `drop_pending_action_from_conversations` (downgrade re-adds nullable
       `jsonb`); run `upgrade` / `downgrade` / `upgrade` on the test DB.
-- [ ] Delete `tests/unit/test_chat_pending_action.py`; update
+- [x] Delete `tests/unit/test_chat_pending_action.py`; update
       `tests/integration/test_chat_todo_tools.py` so update/complete/delete run in one turn.
 
 ## 3. Simplify the system prompt (FR-7)
 
-- [ ] `build_system_prompt()` → the short prompt from the design (role, today's date line,
+- [x] `build_system_prompt()` → the short prompt from the design (role, today's date line,
       answer from excerpts, scope, reply language).
-- [ ] Update `tests/unit/test_chat_prompt.py`.
+- [x] Update `tests/unit/test_chat_prompt.py`.
 
 ## 4. Provider abstraction with LangChain (FR-1 – FR-4)
 
@@ -64,9 +64,9 @@ Sections are in implementation order. Each ends with the backend test suite pass
 ## 5. Observability (FR-8)
 
 - [ ] Span `chat.ollama_call` → `chat.llm_call` with `chat.iteration`, `chat.provider`.
-- [ ] Span `chat.tool_call`: drop `tool.user_confirmed`, `tool.gated`.
-- [ ] `living_genie_tool_calls_total`: labels `tool_name` only.
-- [ ] `grafana/dashboards/overview.json`: update the tool-calls panel query and legend.
+- [x] Span `chat.tool_call`: drop `tool.user_confirmed`, `tool.gated`.
+- [x] `living_genie_tool_calls_total`: labels `tool_name` only.
+- [x] `grafana/dashboards/overview.json`: update the tool-calls panel query and legend.
 - [ ] Update `test_chat_tracing.py`, `test_metrics.py`.
 
 ## 6. Config, containers, scripts
